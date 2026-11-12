@@ -65,6 +65,35 @@ bundle_whisper() {
   cp -f "$built" "$ROOT/dist/whisper-cli"
   cp -f "$built" "$dest"
   chmod +x "$dest"
+
+  # Shared libraries must travel with the binary, and rpath must be relocatable
+  # (@loader_path). A default whisper.cpp build points rpath at the local build/bin.
+  local bindir
+  bindir="$(dirname "$built")"
+  local helpers
+  helpers="$(dirname "$dest")"
+  shopt -s nullglob
+  for lib in "$bindir"/lib*.dylib; do
+    cp -a "$lib" "$helpers/"
+  done
+  fix_rpath() {
+    local f="$1"
+    [[ -L "$f" ]] && return 0
+    local paths
+    paths=$(otool -l "$f" | awk '/cmd LC_RPATH/{c=1;next} c && /path/{print $2; c=0}')
+    for p in $paths; do
+      if [[ "$p" != "@loader_path" && "$p" != "@executable_path" ]]; then
+        install_name_tool -delete_rpath "$p" "$f" || true
+      fi
+    done
+    if ! otool -l "$f" | awk '/cmd LC_RPATH/{c=1;next} c && /path/{print $2; c=0}' | grep -qx '@loader_path'; then
+      install_name_tool -add_rpath '@loader_path' "$f" || true
+    fi
+  }
+  fix_rpath "$dest"
+  for lib in "$helpers"/lib*.dylib; do
+    fix_rpath "$lib"
+  done
 }
 
 echo "==> Generating Xcode project"
@@ -98,7 +127,10 @@ mkdir -p "$APP/Contents/Helpers"
 bundle_whisper "$APP/Contents/Helpers/whisper-cli"
 
 echo "==> Ad-hoc signing"
-codesign --force --sign - --timestamp=none "$APP/Contents/Helpers/whisper-cli"
+for f in "$APP/Contents/Helpers"/lib*.dylib "$APP/Contents/Helpers/whisper-cli"; do
+  [[ -e "$f" && ! -L "$f" ]] || continue
+  codesign --force --sign - --timestamp=none "$f"
+done
 codesign --force --sign - --timestamp=none --entitlements "$ENTITLEMENTS" "$APP"
 codesign --verify --verbose=2 "$APP" || true
 codesign --display --verbose=2 "$APP" || true

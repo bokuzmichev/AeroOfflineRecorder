@@ -1,0 +1,11 @@
+.DS_Store
+build/
+dist/
+*.xcodeproj
+xcuserdata/
+*.xcuserstate
+DerivedData/
+whisper.cpp/
+*.dmg
+*.part
+.idea/

@@ -147,6 +147,18 @@ codesign --force --sign - --timestamp=none --entitlements "$ENTITLEMENTS" "$APP"
 codesign --verify --verbose=2 "$APP" || true
 codesign --display --verbose=2 "$APP" || true
 
+# xcodegen generate rewrites App/Info.plist. Without explicit info.properties it
+# replaces $(MARKETING_VERSION) / $(CURRENT_PROJECT_VERSION) with 1.0 / 1, and the
+# built app reports that even when the pbxproj still says 0.1.1 / 2.
+echo "==> Checking staged app version"
+PLIST="$APP/Contents/Info.plist"
+SHORT=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")
+BUILD_NUM=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")
+if [[ "$SHORT" != "0.1.1" || "$BUILD_NUM" != "2" ]]; then
+  echo "Staged ${APP_NAME}.app has CFBundleShortVersionString=${SHORT} CFBundleVersion=${BUILD_NUM}; expected 0.1.1 and 2." >&2
+  exit 1
+fi
+
 echo "==> Creating $DMG"
 rm -rf "$DIST/dmg"
 mkdir -p "$DIST/dmg"

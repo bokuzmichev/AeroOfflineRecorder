@@ -1,12 +1,24 @@
 #!/bin/bash
-# Build AeroOfflineRecorder for Apple Silicon, embed whisper-cli, ad-hoc sign, wrap a .dmg.
-# Does NOT install into /Applications, does NOT launch the app, does NOT touch MeetingRecorder.
+# Build an unsigned Apple Silicon .dmg of AeroOfflineRecorder.
+#
+# Run this on an Apple Silicon Mac with macOS 14.4 or newer, from the repo root.
+# Xcode and XcodeGen are required (`brew install xcodegen`). The first run needs
+# internet to clone and build whisper.cpp. Override the bundled binary with
+# WHISPER_CLI=/path/to/whisper-cli if you already have an arm64 build.
+#
+#   git fetch --tags origin
+#   git checkout v0.1.1
+#   ./build_dmg.sh
+#   shasum -a 256 dist/AeroOfflineRecorder-0.1.1.dmg
+#
+# Output: dist/AeroOfflineRecorder-0.1.1.dmg
+# This script does not copy the app into /Applications and does not launch it.
 set -euo pipefail
 cd "$(dirname "$0")"
 export PATH="/opt/homebrew/bin:/usr/sbin:/usr/bin:/bin:$PATH"
 
 APP_NAME="AeroOfflineRecorder"
-VERSION="${VERSION:-0.1.0}"
+VERSION="${VERSION:-0.1.1}"
 ROOT="$PWD"
 DIST="$ROOT/dist"
 APP="$DIST/$APP_NAME.app"

@@ -70,14 +70,14 @@ enum Pipeline {
                 md += "Источник: \(meta.apps.isEmpty ? "вручную" : meta.apps.joined(separator: ", "))\n"
                 md += "Расшифровано локально (whisper \(cfg.model.rawValue)).\n"
                 if !notes.isEmpty { md += notes.joined(separator: "; ") + "\n" }
-                md += "\n" + TranscriptMerger.plainText(segments) + "\n"
+                md += "\n" + TranscriptMerger.plainText(segments, startedAt: meta.startedAt) + "\n"
                 try md.write(to: transcriptURL, atomically: true, encoding: .utf8)
                 meta.status = .transcribed; meta.save(dir)
             }
 
             if !fm.fileExists(atPath: transcriptURL.path) {
                 var md = "# \(RecordingTitle.make(meta.startedAt))\n\n"
-                md += TranscriptMerger.plainText(segments) + "\n"
+                md += TranscriptMerger.plainText(segments, startedAt: meta.startedAt) + "\n"
                 try md.write(to: transcriptURL, atomically: true, encoding: .utf8)
             }
 

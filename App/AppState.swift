@@ -22,6 +22,7 @@ final class AppState: ObservableObject {
     private var timer: Timer?
     private var releasedAt: Date?
     private var suppressUntilRelease = false
+    private var policy = AutoRecordPolicy.State()
     private var queue: [URL] = []
     private var working = false
     private var started = false
@@ -69,29 +70,47 @@ final class AppState: ObservableObject {
 
     private func tick() {
         now = Date()
-        let apps = MeetingApps.activeMeetingApps(config: config)
-        if apps != activeApps { activeApps = apps; if !apps.isEmpty { Log.info("meeting apps using mic: \(apps)") } }
-
-        if let s = session {
-            for a in apps where !s.meta.apps.contains(a) { s.meta.apps.append(a) }
-            guard !s.meta.manual else { return }
-            if s.elapsed > config.maxDurationHours * 3600 {
-                Log.info("max duration reached, stopping")
-                suppressUntilRelease = true
-                stopRecording()
-                return
-            }
-            if apps.isEmpty {
-                if releasedAt == nil { releasedAt = Date() }
-                if let r = releasedAt, Date().timeIntervalSince(r) >= config.graceSeconds { stopRecording() }
-            } else {
-                releasedAt = nil
-            }
-        } else if apps.isEmpty {
-            suppressUntilRelease = false
-        } else if config.autoRecord, !suppressUntilRelease {
-            startRecording(apps: apps, manual: false)
+        let snap = AutoRecordPolicy.snapshot(AudioProcesses.runningInput(), config: config)
+        let names = snap.labels
+        if names != activeApps {
+            activeApps = names
+            if !names.isEmpty { Log.info("meeting apps using mic: \(names)") }
         }
+
+        let decision = AutoRecordPolicy.decide(
+            isRecording: session != nil,
+            manual: session?.meta.manual ?? false,
+            state: &policy,
+            snapshot: snap,
+            now: now,
+            graceSeconds: config.graceSeconds,
+            elapsed: session?.elapsed ?? 0,
+            maxSeconds: config.maxDurationHours * 3600,
+            autoRecord: config.autoRecord
+        )
+        if let s = session, !s.meta.manual, case .hold = decision {
+            for name in names where !s.meta.apps.contains(name) { s.meta.apps.append(name) }
+        }
+        switch decision {
+        case .hold, .armRelease:
+            break
+        case .stop(let reason):
+            switch reason {
+            case .grace:
+                Log.info("meeting ended, stopping after \(Int(session?.elapsed ?? 0))s")
+            case .maxDuration:
+                Log.info("max duration reached, stopping")
+            }
+            stopRecording()
+        case .start(let next):
+            startRecording(apps: next.labels, manual: false)
+        case .rotate(let next):
+            Log.info("meeting changed, starting a new recording: \(next.labels.joined(separator: ", "))")
+            stopRecording()
+            startRecording(apps: next.labels, manual: false)
+        }
+        releasedAt = policy.releasedAt
+        suppressUntilRelease = policy.suppressUntilRelease
     }
 
     func startRecording(apps: [String], manual: Bool) {
@@ -110,8 +129,10 @@ final class AppState: ObservableObject {
     }
 
     func userStop() {
-        suppressUntilRelease = !activeApps.isEmpty
+        AutoRecordPolicy.userDidStop(state: &policy, meetingStillLive: !activeApps.isEmpty)
         stopRecording()
+        releasedAt = policy.releasedAt
+        suppressUntilRelease = policy.suppressUntilRelease
     }
 
     func stopRecording() {

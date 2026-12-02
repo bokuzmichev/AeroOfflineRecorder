@@ -214,13 +214,10 @@ enum TranscriptMerger {
         return Double(wa.intersection(wb).count) / Double(min(wa.count, wb.count))
     }
 
-    static func stamp(_ t: Double) -> String {
-        let s = Int(t.rounded(.down))
-        return String(format: "%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60)
-    }
+    static func stamp(_ t: Double) -> String { TranscriptFormat.elapsed(t) }
 
-    static func lines(_ segs: [Segment]) -> [String] {
-        segs.map { "[\(stamp($0.start))] **\($0.speaker):** \(sanitize($0.text))" }
+    static func lines(_ segs: [Segment], startedAt: Date? = nil) -> [String] {
+        segs.map { "\(TranscriptFormat.bracket(elapsed: $0.start, startedAt: startedAt)) **\($0.speaker):** \(sanitize($0.text))" }
     }
 
     static func sanitize(_ t: String) -> String {
@@ -228,8 +225,8 @@ enum TranscriptMerger {
          .replacingOccurrences(of: "\n", with: " ")
     }
 
-    static func plainText(_ segs: [Segment]) -> String {
-        segs.map { "[\(stamp($0.start))] \($0.speaker): \($0.text)" }.joined(separator: "\n")
+    static func plainText(_ segs: [Segment], startedAt: Date? = nil) -> String {
+        segs.map { "\(TranscriptFormat.bracket(elapsed: $0.start, startedAt: startedAt)) \($0.speaker): \($0.text)" }.joined(separator: "\n")
     }
 }
 
